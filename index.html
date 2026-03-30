@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GraphRAG Demo — AI Companies Knowledge Graph</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #070b16;
+  --surface: #0c1526;
+  --surface2: #111d35;
+  --surface3: #162240;
+  --border: #1c2e4a;
+  --border2: #243a5e;
+  --text: #e2e8f0;
+  --text-mid: #94a3b8;
+  --text-dim: #4a6080;
+  --indigo: #6366f1;
+  --indigo-glow: rgba(99,102,241,0.25);
+  --green: #10b981;
+  --amber: #f59e0b;
+  --company: #3b82f6;
+  --person: #10b981;
+  --model: #a855f7;
+  --investor: #f59e0b;
+  --technology: #06b6d4;
+  --highlight: #fbbf24;
+  --red: #ef4444;
+}
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── HEADER ── */
+.header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  z-index: 50;
+}
+.hlogo {
+  width: 34px; height: 34px;
+  background: linear-gradient(135deg, #6366f1, #a855f7);
+  border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; flex-shrink: 0;
+}
+.htitle { font-size: 15px; font-weight: 700; }
+.hsub { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+.hbadge {
+  margin-left: auto;
+  background: linear-gradient(135deg, rgba(99,102,241,0.15), rgba(168,85,247,0.15));
+  border: 1px solid rgba(99,102,241,0.3);
+  color: #818cf8;
+  padding: 4px 11px; border-radius: 20px;
+  font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+.hpill {
+  background: rgba(16,185,129,0.12);
+  border: 1px solid rgba(16,185,129,0.25);
+  color: var(--green);
+  padding: 4px 11px; border-radius: 20px;
+  font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+
+/* ── LAYOUT ── */
+.main { display: grid; grid-template-columns: 1fr 440px; flex: 1; overflow: hidden; min-height: 0; }
+
+/* ── GRAPH PANEL ── */
+.graph-panel { position: relative; background: var(--bg); overflow: hidden; }
+#graph { width: 100%; height: 100%; display: block; }
+
+.gctrls {
+  position: absolute; top: 12px; left: 12px;
+  display: flex; flex-direction: column; gap: 5px; z-index: 10;
+}
+.gctrls button {
+  background: rgba(12,21,38,0.85); backdrop-filter: blur(4px);
+  border: 1px solid var(--border2); color: var(--text-mid);
+  width: 30px; height: 30px; border-radius: 7px; cursor: pointer;
+  font-size: 15px; display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s;
+}
+.gctrls button:hover { background: var(--surface3); color: var(--text); }
+
+.glegend {
+  position: absolute; bottom: 14px; left: 14px;
+  background: rgba(12,21,38,0.88); backdrop-filter: blur(6px);
+  border: 1px solid var(--border); border-radius: 9px;
+  padding: 10px 13px; z-index: 10;
+}
+.glegend-title { font-size: 9px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 7px; }
+.glegend-item { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; font-size: 11px; color: var(--text-mid); }
+.gdot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.ghint {
+  position: absolute; top: 12px; right: 14px;
+  background: rgba(12,21,38,0.85); backdrop-filter: blur(4px);
+  border: 1px solid var(--border); border-radius: 7px;
+  padding: 5px 9px; font-size: 10px; color: var(--text-dim); z-index: 10;
+}
+.ginfo {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  background: rgba(251,191,36,0.1); border: 1px solid rgba(251,191,36,0.35);
+  border-radius: 20px; padding: 4px 13px;
+  font-size: 11px; color: var(--highlight); z-index: 10; display: none; white-space: nowrap;
+}
+.cypher-box {
+  position: absolute; bottom: 14px; right: 14px;
+  background: rgba(12,21,38,0.9); backdrop-filter: blur(6px);
+  border: 1px solid var(--border2); border-radius: 9px;
+  padding: 10px 13px; z-index: 10; max-width: 320px; display: none;
+}
+.cypher-label { font-size: 9px; font-weight: 700; color: #06b6d4; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+.cypher-code { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #94a3b8; line-height: 1.6; white-space: pre; }
+
+/* ── NODE TOOLTIP ── */
+.ntt {
+  position: absolute; background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 9px; padding: 10px 13px; font-size: 12px; max-width: 230px;
+  pointer-events: none; z-index: 30; display: none; box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+}
+.ntt-title { font-weight: 600; margin-bottom: 2px; }
+.ntt-type { font-size: 9px; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 6px; }
+.ntt-desc { color: var(--text-mid); line-height: 1.45; font-size: 11px; }
+
+/* ── RIGHT PANEL ── */
+.rpanel {
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  background: var(--surface); overflow: hidden;
+}
+.psec { padding: 12px 15px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.slabel {
+  font-size: 9px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .08em; color: var(--text-dim); margin-bottom: 8px;
+}
+
+/* API key UI removed — key lives in Vercel env var, proxied via /api/gemini */
+
+/* SAMPLES */
+.schips { display: flex; flex-wrap: wrap; gap: 5px; }
+.schip {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 20px; padding: 3px 9px; font-size: 10px; color: var(--text-mid);
+  cursor: pointer; transition: all 0.2s; white-space: nowrap;
+}
+.schip:hover { background: rgba(99,102,241,0.12); border-color: var(--indigo); color: #818cf8; }
+
+/* QUERY */
+.qarea { display: flex; gap: 7px; }
+.qinput {
+  flex: 1; background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 9px 11px; color: var(--text); font-size: 12px;
+  outline: none; resize: none; height: 58px; font-family: 'Inter', sans-serif;
+  transition: border-color 0.2s; line-height: 1.4;
+}
+.qinput::placeholder { color: var(--text-dim); }
+.qinput:focus { border-color: var(--indigo); }
+.askbtn {
+  background: linear-gradient(135deg, #6366f1, #7c3aed);
+  border: none; border-radius: 8px; color: white;
+  padding: 0 15px; cursor: pointer; font-size: 12px; font-weight: 600;
+  transition: opacity 0.2s; display: flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.askbtn:hover { opacity: 0.88; }
+.askbtn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* PIPELINE */
+.pipeline { display: flex; flex-direction: column; gap: 5px; }
+.pstep {
+  display: flex; align-items: flex-start; gap: 9px;
+  padding: 7px 9px; border-radius: 7px;
+  background: var(--surface2); border: 1px solid var(--border);
+  opacity: 0.35; transition: all 0.35s; position: relative;
+}
+.pstep.active { opacity: 1; border-color: var(--indigo); background: rgba(99,102,241,0.07); }
+.pstep.done { opacity: 0.9; border-color: rgba(16,185,129,0.5); background: rgba(16,185,129,0.04); }
+.pstep.err { opacity: 1; border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.04); }
+.sicon {
+  width: 22px; height: 22px; border-radius: 50%; background: var(--border);
+  display: flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0;
+  transition: background 0.3s;
+}
+.pstep.active .sicon { background: var(--indigo); animation: pulse 1.2s infinite; }
+.pstep.done .sicon { background: var(--green); animation: none; }
+.pstep.err .sicon { background: var(--red); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.65} }
+.scontent { flex: 1; min-width: 0; }
+.slbl { font-size: 11px; font-weight: 600; color: var(--text); margin-bottom: 1px; }
+.sdetail { font-size: 10px; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stime { font-size: 9px; color: var(--text-dim); flex-shrink: 0; align-self: flex-start; margin-top: 2px; }
+
+/* RESPONSE AREA */
+.rarea {
+  flex: 1; overflow-y: auto; padding: 14px;
+  display: flex; flex-direction: column; gap: 10px; min-height: 0;
+}
+.rplaceholder {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100%; color: var(--text-dim); text-align: center; gap: 10px;
+}
+.rplaceholder-icon { font-size: 36px; opacity: 0.5; }
+.rplaceholder-text { font-size: 12px; line-height: 1.65; max-width: 280px; }
+
+.entity-card {
+  background: rgba(251,191,36,0.06); border: 1px solid rgba(251,191,36,0.2);
+  border-radius: 8px; padding: 9px 11px;
+}
+.elabel { font-size: 9px; font-weight: 700; color: var(--highlight); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 6px; }
+.etags { display: flex; flex-wrap: wrap; gap: 5px; }
+.etag { padding: 2px 8px; border-radius: 12px; font-size: 11px; border: 1px solid; }
+
+.ctx-card {
+  background: rgba(6,182,212,0.04); border: 1px solid rgba(6,182,212,0.18);
+  border-radius: 8px; overflow: hidden;
+}
+.ctx-header {
+  padding: 7px 11px; border-bottom: 1px solid rgba(6,182,212,0.15);
+  font-size: 10px; font-weight: 600; color: #06b6d4;
+  text-transform: uppercase; letter-spacing: .07em;
+  display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+  user-select: none;
+}
+.ctx-header:hover { background: rgba(6,182,212,0.06); }
+.ctx-arrow { transition: transform 0.2s; font-size: 14px; }
+.ctx-body {
+  padding: 10px 11px; font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; color: var(--text-mid); line-height: 1.7;
+  white-space: pre-wrap; max-height: 180px; overflow-y: auto; display: none;
+}
+.ctx-body.open { display: block; }
+
+.ans-card {
+  background: rgba(99,102,241,0.06); border: 1px solid rgba(99,102,241,0.22);
+  border-radius: 8px; overflow: hidden;
+}
+.ans-header {
+  padding: 7px 11px; border-bottom: 1px solid rgba(99,102,241,0.18);
+  font-size: 10px; font-weight: 600; color: #818cf8;
+  text-transform: uppercase; letter-spacing: .07em;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.ans-body { padding: 12px 11px; font-size: 13px; line-height: 1.75; color: var(--text); }
+
+.err-card {
+  background: rgba(239,68,68,0.06); border: 1px solid rgba(239,68,68,0.25);
+  border-radius: 8px; padding: 12px 11px;
+}
+.err-title { font-size: 12px; font-weight: 600; color: #f87171; margin-bottom: 6px; }
+.err-msg { font-size: 12px; color: #fca5a5; line-height: 1.5; }
+.err-hint { font-size: 11px; color: var(--text-dim); margin-top: 8px; }
+
+/* DEMO badge */
+.demo-badge {
+  background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.25);
+  color: var(--green); padding: 1px 7px; border-radius: 10px;
+  font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+}
+
+/* D3 graph elements */
+svg .node circle { cursor: pointer; stroke-width: 2; }
+svg .node text { font-size: 10px; font-family: 'Inter', sans-serif; fill: #4a6080; pointer-events: none; text-anchor: middle; }
+svg .link { stroke-opacity: 0.45; stroke: #1c2e4a; }
+svg .node.hl circle { stroke-width: 3.5 !important; filter: drop-shadow(0 0 7px currentColor); }
+svg .node.dim circle { opacity: 0.12; }
+svg .node.dim text { opacity: 0.1; }
+svg .link.dim { stroke-opacity: 0.06; }
+svg .link.hl { stroke-opacity: 0.9; stroke-width: 2; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 3px; height: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* Spinner */
+.spin {
+  display: inline-block; width: 11px; height: 11px;
+  border: 2px solid rgba(255,255,255,0.25); border-top-color: white;
+  border-radius: 50%; animation: spinning 0.7s linear infinite;
+}
+@keyframes spinning { to { transform: rotate(360deg); } }
+
+/* Fade in */
+@keyframes fadeUp { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.fadein { animation: fadeUp 0.3s ease both; }
+
+/* ── COLLAPSIBLE PIPELINE (at bottom of right panel) ── */
+.pipeline-wrap {
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--surface);
+}
+.pipeline-hdr {
+  padding: 9px 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.18s;
+}
+.pipeline-hdr:hover { background: rgba(255,255,255,0.025); }
+.pipeline-hdr-open { border-bottom: 1px solid var(--border); }
+.pdots { display: flex; align-items: center; gap: 5px; flex: 1; }
+.pdot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--border2);
+  transition: background 0.3s, box-shadow 0.3s;
+  flex-shrink: 0;
+}
+.pdot.active {
+  background: var(--indigo);
+  box-shadow: 0 0 6px var(--indigo);
+  animation: pulse 1.2s infinite;
+}
+.pdot.done { background: var(--green); box-shadow: none; animation: none; }
+.pdot.err  { background: var(--red);   box-shadow: none; animation: none; }
+.ptogbtn {
+  background: none; border: 1px solid var(--border); color: var(--text-dim);
+  width: 22px; height: 22px; border-radius: 5px; cursor: pointer;
+  font-size: 12px; display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s; flex-shrink: 0; line-height: 1;
+}
+.ptogbtn:hover { color: var(--text); border-color: var(--border2); }
+.pipeline-body { padding: 8px 15px 10px; }
+.pipeline-body.collapsed { display: none; }
+
+/* ── MOBILE RESPONSIVE (iPhone 15 = 393px logical width) ── */
+@media (max-width: 767px) {
+  html { height: auto; overflow-x: hidden; }
+  body {
+    display: block !important;
+    height: auto !important;
+    overflow: auto !important;
+    min-height: 100svh;
+  }
+  .main {
+    display: flex !important;
+    flex-direction: column !important;
+    height: auto !important;
+    overflow: visible !important;
+    min-height: 0;
+  }
+  .graph-panel {
+    height: 260px !important;
+    flex-shrink: 0;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border);
+  }
+  .rpanel {
+    border-left: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    flex: none !important;
+  }
+  .rarea {
+    flex: none !important;
+    height: auto !important;
+    min-height: 180px;
+    max-height: none !important;
+    overflow: visible !important;
+    padding-bottom: 16px;
+  }
+  /* Header compact */
+  .header { padding: 8px 12px; gap: 8px; }
+  .hbadge { display: none; }
+  .hpill  { display: none; }
+  .hsub   { display: none; }
+  .htitle { font-size: 14px; }
+  /* Graph chrome */
+  .glegend  { display: none; }
+  .ghint    { display: none; }
+  .cypher-box { display: none !important; }
+  .ginfo { font-size: 10px; padding: 3px 9px; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gctrls button { width: 28px; height: 28px; font-size: 14px; }
+  /* Right panel sections */
+  .psec { padding: 10px 12px; }
+  .schips { gap: 4px; }
+  .schip { font-size: 10px; padding: 3px 8px; }
+  .qinput { height: 50px; font-size: 12px; }
+  .askbtn { padding: 0 11px; font-size: 11px; }
+  /* API key (demo file only) */
+  .ainput { font-size: 11px; }
+  /* Pipeline */
+  .pipeline-hdr  { padding: 8px 12px; }
+  .pipeline-body { padding: 6px 12px 8px; }
+  .pstep { padding: 5px 7px; gap: 7px; }
+  .slbl  { font-size: 10px; }
+  .sdetail { font-size: 9px; }
+  /* Response cards */
+  .ans-body { font-size: 12px; line-height: 1.65; }
+  .ctx-body { font-size: 9px; }
+  .entity-card { padding: 8px 10px; }
+  .etag { font-size: 10px; padding: 2px 6px; }
+  /* Hide node labels on small graph */
+  svg .node text { display: none; }
+  /* No animation on mobile for perf */
+  .fadein { animation: none; }
+}
+
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="hlogo">🕸️</div>
+  <div>
+    <div class="htitle">GraphRAG Demo</div>
+    <div class="hsub">Neo4j · LangChain · Gemini 2.0 Flash · AI Companies Knowledge Graph</div>
+  </div>
+  <div class="hpill">✦ Interactive</div>
+  <div class="hbadge">35 Nodes · 47 Edges · 5-Step Pipeline</div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- GRAPH PANEL -->
+  <div class="graph-panel" id="graphPanel">
+    <div class="gctrls">
+      <button onclick="zoomIn()" title="Zoom in">+</button>
+      <button onclick="zoomOut()" title="Zoom out">−</button>
+      <button onclick="resetZoom()" title="Fit view">⌂</button>
+      <button onclick="resetHL()" id="clearBtn" title="Clear highlights" style="display:none;color:#fbbf24;border-color:rgba(251,191,36,0.4)">✕</button>
+    </div>
+
+    <div class="ginfo" id="ginfo"></div>
+
+    <div class="ghint">🖱 Drag to pan · Scroll to zoom · Hover nodes</div>
+
+    <div class="glegend">
+      <div class="glegend-title">Node Types</div>
+      <div class="glegend-item"><div class="gdot" style="background:#3b82f6"></div>Company</div>
+      <div class="glegend-item"><div class="gdot" style="background:#10b981"></div>Person</div>
+      <div class="glegend-item"><div class="gdot" style="background:#a855f7"></div>AI Model</div>
+      <div class="glegend-item"><div class="gdot" style="background:#f59e0b"></div>Investor</div>
+      <div class="glegend-item"><div class="gdot" style="background:#06b6d4"></div>Technology</div>
+    </div>
+
+    <div class="cypher-box" id="cypherBox">
+      <div class="cypher-label">⬡ Simulated Cypher Query (Neo4j)</div>
+      <div class="cypher-code" id="cypherCode"></div>
+    </div>
+
+    <div class="ntt" id="ntt">
+      <div class="ntt-title" id="ntt-title"></div>
+      <div class="ntt-type" id="ntt-type"></div>
+      <div class="ntt-desc" id="ntt-desc"></div>
+    </div>
+
+    <svg id="graph"></svg>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="rpanel">
+
+    <!-- SAMPLE QUESTIONS -->
+    <div class="psec">
+      <div class="slabel">💡 Sample Queries <span style="color:var(--green);font-size:9px;font-weight:600;margin-left:4px">▸ click to load · works in demo mode too</span></div>
+      <div class="schips" id="schips"></div>
+    </div>
+
+    <!-- QUERY INPUT -->
+    <div class="psec">
+      <div class="slabel">❓ Ask a Question</div>
+      <div class="qarea">
+        <textarea class="qinput" id="qinput" placeholder="e.g. Who founded Anthropic and where did they work before?&#10;(Press Enter to submit)"></textarea>
+        <button class="askbtn" id="askbtn" onclick="handleQuery()">
+          <span id="abtext">Ask</span>
+          <span id="abarrow">→</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- RESPONSE (flex:1 — takes all available space) -->
+    <div class="rarea" id="rarea">
+      <div class="rplaceholder" id="rph">
+        <div class="rplaceholder-icon">🕸️</div>
+        <div class="rplaceholder-text" id="rphText"></div>
+      </div>
+    </div>
+
+    <!-- PIPELINE — collapsible, anchored at bottom -->
+    <div class="pipeline-wrap" id="pipelineWrap">
+      <div class="pipeline-hdr" id="pipelineHdr" onclick="togglePipeline()">
+        <span class="slabel" style="margin:0;font-size:9px;white-space:nowrap">⚡ GraphRAG Pipeline</span>
+        <div class="pdots">
+          <span class="pdot" id="pd0" title="1 · Entity Extraction"></span>
+          <span class="pdot" id="pd1" title="2 · Graph Traversal"></span>
+          <span class="pdot" id="pd2" title="3 · Context Building"></span>
+          <span class="pdot" id="pd3" title="4 · LLM Generation"></span>
+          <span class="pdot" id="pd4" title="5 · Answer Ready"></span>
+        </div>
+        <button class="ptogbtn" id="ptogbtn" onclick="event.stopPropagation();togglePipeline()">▴</button>
+      </div>
+      <div class="pipeline-body collapsed" id="pipelineBody">
+        <div class="pipeline">
+          <div class="pstep" id="ps0">
+            <div class="sicon" id="si0">🔍</div>
+            <div class="scontent">
+              <div class="slbl">1 · Entity Extraction</div>
+              <div class="sdetail" id="sd0">NLP scan: identify entities in query</div>
+            </div>
+            <div class="stime" id="st0"></div>
+          </div>
+          <div class="pstep" id="ps1">
+            <div class="sicon" id="si1">🕸</div>
+            <div class="scontent">
+              <div class="slbl">2 · Graph Traversal (BFS)</div>
+              <div class="sdetail" id="sd1">Cypher MATCH on Neo4j knowledge graph</div>
+            </div>
+            <div class="stime" id="st1"></div>
+          </div>
+          <div class="pstep" id="ps2">
+            <div class="sicon" id="si2">📝</div>
+            <div class="scontent">
+              <div class="slbl">3 · Context Building</div>
+              <div class="sdetail" id="sd2">Serialize subgraph → structured text</div>
+            </div>
+            <div class="stime" id="st2"></div>
+          </div>
+          <div class="pstep" id="ps3">
+            <div class="sicon" id="si3">🤖</div>
+            <div class="scontent">
+              <div class="slbl">4 · LLM Augmentation</div>
+              <div class="sdetail" id="sd3">Gemini 2.0 Flash · graph-grounded reasoning</div>
+            </div>
+            <div class="stime" id="st3"></div>
+          </div>
+          <div class="pstep" id="ps4">
+            <div class="sicon" id="si4">✅</div>
+            <div class="scontent">
+              <div class="slbl">5 · Grounded Answer</div>
+              <div class="sdetail" id="sd4">Response sourced from graph context</div>
+            </div>
+            <div class="stime" id="st4"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 1. KNOWLEDGE GRAPH DATA
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const KG_NODES = [
+  // ── COMPANIES ──
+  { id:"OpenAI",          type:"company",    desc:"AI research lab founded 2015. Creator of ChatGPT, GPT-4o, and o3. Backed by Microsoft with $13B+.", extra:"Founded: 2015 · HQ: San Francisco" },
+  { id:"Anthropic",       type:"company",    desc:"AI safety company founded 2021 by ex-OpenAI researchers. Known for Constitutional AI and the Claude model family.", extra:"Founded: 2021 · HQ: San Francisco" },
+  { id:"Google DeepMind", type:"company",    desc:"Google's unified AI lab (DeepMind + Google Brain merged 2023). Creator of Gemini, AlphaFold, and AlphaGo.", extra:"Founded: 2010 · HQ: London" },
+  { id:"Meta AI",         type:"company",    desc:"Meta's AI research division led by Yann LeCun. Known for open-source LLaMA models and fundamental AI research.", extra:"Founded: 2013 · HQ: Menlo Park" },
+  { id:"Mistral AI",      type:"company",    desc:"French AI startup (2023) specializing in efficient open-weight models. Known for Mistral 7B and Mixtral.", extra:"Founded: 2023 · HQ: Paris" },
+  { id:"xAI",             type:"company",    desc:"Elon Musk's AI company (2023) developing the Grok chatbot. Integrated with the X (Twitter) platform.", extra:"Founded: 2023 · HQ: San Francisco" },
+  { id:"Cohere",          type:"company",    desc:"Enterprise AI company (2019) providing NLP APIs for search, classification and generation in business apps.", extra:"Founded: 2019 · HQ: Toronto" },
+  { id:"Inflection AI",   type:"company",    desc:"AI company founded by Mustafa Suleyman and Reid Hoffman. Built the Pi conversational assistant.", extra:"Founded: 2022 · HQ: Palo Alto" },
+
+  // ── PEOPLE ──
+  { id:"Sam Altman",      type:"person",     desc:"CEO of OpenAI. Former president of Y Combinator (2014–2019). Led OpenAI's transformation into a global AI leader.", extra:"Role: CEO, OpenAI" },
+  { id:"Greg Brockman",   type:"person",     desc:"Co-founder and former President of OpenAI. Previously CTO at Stripe. Left OpenAI on sabbatical in 2024.", extra:"Role: Co-founder, OpenAI" },
+  { id:"Ilya Sutskever",  type:"person",     desc:"Co-founder of OpenAI and former Chief Scientist. Left in 2024 to found Safe Superintelligence Inc (SSI).", extra:"Role: Co-founder, OpenAI → SSI" },
+  { id:"Dario Amodei",    type:"person",     desc:"CEO and co-founder of Anthropic. Formerly VP of Research at OpenAI (2016–2021) before starting Anthropic.", extra:"Role: CEO, Anthropic" },
+  { id:"Daniela Amodei",  type:"person",     desc:"President and co-founder of Anthropic. Formerly VP of Operations at OpenAI. Sister of Dario Amodei.", extra:"Role: President, Anthropic" },
+  { id:"Demis Hassabis",  type:"person",     desc:"CEO of Google DeepMind. Co-founded DeepMind in 2010. Won the 2024 Nobel Prize in Chemistry for AlphaFold.", extra:"Role: CEO, Google DeepMind" },
+  { id:"Yann LeCun",      type:"person",     desc:"Chief AI Scientist at Meta. Turing Award winner (2018). Pioneer of convolutional neural networks and open AI development.", extra:"Role: Chief AI Scientist, Meta" },
+  { id:"Elon Musk",       type:"person",     desc:"CEO of xAI. Co-founded OpenAI in 2015, left the board in 2018. Also leads Tesla, SpaceX, and owns X (Twitter).", extra:"Role: CEO, xAI; co-founder OpenAI" },
+  { id:"Arthur Mensch",   type:"person",     desc:"CEO and co-founder of Mistral AI. Formerly a researcher at Google DeepMind working on large language models.", extra:"Role: CEO, Mistral AI" },
+  { id:"Mustafa Suleyman",type:"person",     desc:"CEO of Microsoft AI. Co-founded DeepMind (acquired by Google), then Inflection AI, now leads Microsoft's AI division.", extra:"Role: CEO, Microsoft AI" },
+
+  // ── MODELS ──
+  { id:"GPT-4o",           type:"model",     desc:"OpenAI's flagship multimodal model (May 2024). Native text, image, and audio understanding. Powers ChatGPT Plus.", extra:"OpenAI · Released May 2024" },
+  { id:"GPT-4",            type:"model",     desc:"OpenAI's breakthrough large multimodal model (March 2023). Predecessor to GPT-4o. Surpasses humans on many benchmarks.", extra:"OpenAI · Released March 2023" },
+  { id:"o3",               type:"model",     desc:"OpenAI's advanced reasoning model (Dec 2024). Uses chain-of-thought to solve complex math, coding, and science problems.", extra:"OpenAI · Released Dec 2024" },
+  { id:"Claude 3.5 Sonnet",type:"model",     desc:"Anthropic's top model (June 2024). Excels at coding, writing, and analysis. Trained with Constitutional AI principles.", extra:"Anthropic · Released June 2024" },
+  { id:"Claude 3 Opus",    type:"model",     desc:"Anthropic's most powerful Claude 3 model (March 2024). Designed for complex tasks requiring deep understanding.", extra:"Anthropic · Released March 2024" },
+  { id:"Gemini Ultra",     type:"model",     desc:"Google's most capable Gemini model. First model to outperform human experts on the MMLU benchmark.", extra:"Google DeepMind · Released Feb 2024" },
+  { id:"Gemini 1.5 Pro",   type:"model",     desc:"Google's model with a groundbreaking 1M-token context window. Uses a Mixture-of-Experts architecture internally.", extra:"Google DeepMind · Released Feb 2024" },
+  { id:"Llama 3",          type:"model",     desc:"Meta's open-source LLM family (April 2024). Available at 8B and 70B parameter sizes, free for commercial use.", extra:"Meta AI · Released April 2024" },
+  { id:"Mistral 7B",       type:"model",     desc:"Mistral's efficient 7B-parameter model (Sept 2023). Outperforms Llama 2 13B despite being half the size.", extra:"Mistral AI · Released Sept 2023" },
+  { id:"Mixtral 8x7B",     type:"model",     desc:"Sparse Mixture-of-Experts model (Dec 2023). Routes tokens to 2 of 8 expert networks; 46.7B total params, 12.9B active.", extra:"Mistral AI · Released Dec 2023" },
+  { id:"Grok-2",           type:"model",     desc:"xAI's flagship chatbot model (Aug 2024). Integrated with X platform; supports real-time web search and image generation.", extra:"xAI · Released Aug 2024" },
+
+  // ── INVESTORS ──
+  { id:"Microsoft",        type:"investor",  desc:"Invested $13B+ in OpenAI since 2019. Integrates OpenAI models across Azure, Office 365, GitHub Copilot, and Bing.", extra:"Investment: $13B+ in OpenAI" },
+  { id:"Google",           type:"investor",  desc:"Invested $500M+ in Anthropic (2023). Also competes through Google DeepMind. Part of original OpenAI fundraising.", extra:"Investment: $500M+ in Anthropic" },
+  { id:"Amazon",           type:"investor",  desc:"Committed up to $4B in Anthropic (2023). Integrated Claude into AWS Bedrock. Competes with Microsoft Azure AI.", extra:"Investment: $4B in Anthropic" },
+  { id:"Sequoia Capital",  type:"investor",  desc:"Top Silicon Valley VC. Led Mistral AI's $105M Series A. Also invested in Cohere, Inflection AI, and other AI startups.", extra:"Backed: Mistral AI, Cohere" },
+
+  // ── TECHNOLOGIES ──
+  { id:"Transformer",      type:"technology",desc:"Attention-based neural architecture from 'Attention Is All You Need' (Vaswani et al., 2017). Foundation of all modern LLMs.", extra:"Paper: Vaswani et al., 2017" },
+  { id:"RLHF",             type:"technology",desc:"Reinforcement Learning from Human Feedback. Key alignment technique: humans rank model outputs to train a reward model.", extra:"Used by: OpenAI, Google, Anthropic" },
+  { id:"Constitutional AI",type:"technology",desc:"Anthropic's AI alignment technique: trains harmless AI using AI-generated feedback guided by a written 'constitution' of principles.", extra:"Developed by: Anthropic (2022)" },
+  { id:"Mixture of Experts",type:"technology",desc:"Sparse network using multiple specialized sub-networks ('experts'). Only a subset activates per token, enabling scale with efficiency.", extra:"Used by: Mixtral, Gemini 1.5, GPT-4" },
+];
+
+const KG_EDGES_RAW = [
+  // Founded / led by
+  ["OpenAI","Sam Altman","FOUNDED_BY"],
+  ["OpenAI","Greg Brockman","FOUNDED_BY"],
+  ["OpenAI","Ilya Sutskever","FOUNDED_BY"],
+  ["OpenAI","Elon Musk","CO_FOUNDED_BY"],
+  ["Anthropic","Dario Amodei","FOUNDED_BY"],
+  ["Anthropic","Daniela Amodei","FOUNDED_BY"],
+  ["xAI","Elon Musk","FOUNDED_BY"],
+  ["Mistral AI","Arthur Mensch","FOUNDED_BY"],
+  ["Inflection AI","Mustafa Suleyman","FOUNDED_BY"],
+  ["Google DeepMind","Demis Hassabis","LED_BY"],
+  ["Meta AI","Yann LeCun","LED_BY"],
+  // Previously at
+  ["Dario Amodei","OpenAI","PREVIOUSLY_AT"],
+  ["Daniela Amodei","OpenAI","PREVIOUSLY_AT"],
+  ["Arthur Mensch","Google DeepMind","PREVIOUSLY_AT"],
+  ["Mustafa Suleyman","Google DeepMind","CO_FOUNDED"],
+  // Develops
+  ["OpenAI","GPT-4o","DEVELOPS"],
+  ["OpenAI","GPT-4","DEVELOPS"],
+  ["OpenAI","o3","DEVELOPS"],
+  ["Anthropic","Claude 3.5 Sonnet","DEVELOPS"],
+  ["Anthropic","Claude 3 Opus","DEVELOPS"],
+  ["Google DeepMind","Gemini Ultra","DEVELOPS"],
+  ["Google DeepMind","Gemini 1.5 Pro","DEVELOPS"],
+  ["Meta AI","Llama 3","DEVELOPS"],
+  ["Mistral AI","Mistral 7B","DEVELOPS"],
+  ["Mistral AI","Mixtral 8x7B","DEVELOPS"],
+  ["xAI","Grok-2","DEVELOPS"],
+  // Invested by
+  ["OpenAI","Microsoft","INVESTED_BY"],
+  ["Anthropic","Google","INVESTED_BY"],
+  ["Anthropic","Amazon","INVESTED_BY"],
+  ["Mistral AI","Sequoia Capital","INVESTED_BY"],
+  ["Inflection AI","Sequoia Capital","INVESTED_BY"],
+  // Competes
+  ["OpenAI","Anthropic","COMPETES_WITH"],
+  ["OpenAI","Google DeepMind","COMPETES_WITH"],
+  ["OpenAI","xAI","COMPETES_WITH"],
+  ["Anthropic","Google DeepMind","COMPETES_WITH"],
+  // Technology
+  ["GPT-4o","Transformer","USES"],
+  ["GPT-4o","RLHF","TRAINED_WITH"],
+  ["Claude 3.5 Sonnet","Constitutional AI","TRAINED_WITH"],
+  ["Claude 3.5 Sonnet","Transformer","USES"],
+  ["Mixtral 8x7B","Mixture of Experts","USES"],
+  ["Gemini 1.5 Pro","Mixture of Experts","USES"],
+  ["Gemini Ultra","Transformer","USES"],
+  ["Gemini Ultra","RLHF","TRAINED_WITH"],
+  ["Llama 3","Transformer","USES"],
+  ["Mistral 7B","Transformer","USES"],
+  ["Constitutional AI","Anthropic","DEVELOPED_BY"],
+  // Succession
+  ["GPT-4o","GPT-4","SUCCESSOR_OF"],
+];
+
+const TYPE_COLOR = { company:"#3b82f6", person:"#10b981", model:"#a855f7", investor:"#f59e0b", technology:"#06b6d4" };
+const TYPE_EMOJI = { company:"🏢", person:"👤", model:"🤖", investor:"💰", technology:"⚙️" };
+const TYPE_RADIUS = { company:15, person:12, model:10, investor:11, technology:9 };
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 2. SAMPLE QUESTIONS & DEMO RESPONSES
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const SAMPLES = [
+  "Who founded Anthropic?",
+  "What models does OpenAI develop?",
+  "How is Dario Amodei connected to OpenAI?",
+  "Which investors backed Anthropic?",
+  "What technology does Claude 3.5 Sonnet use?",
+  "How is Elon Musk linked to OpenAI and xAI?",
+  "What did Arthur Mensch do before Mistral AI?",
+  "Which AI companies compete with OpenAI?",
+];
+
+const DEMO_RESPONSES = {
+  "Who founded Anthropic?": "Anthropic was co-founded in 2021 by **Dario Amodei** (CEO) and **Daniela Amodei** (President), along with several other researchers who previously worked at OpenAI. Both Dario and Daniela were senior leaders at OpenAI before departing to start Anthropic with a focus on AI safety and responsible AI development. Their prior experience at OpenAI directly informed Anthropic's research approach, including the development of Constitutional AI.",
+  "What models does OpenAI develop?": "According to the knowledge graph, OpenAI develops three key models: **GPT-4o** (their flagship multimodal model released May 2024 with native text, image, and audio capabilities), **GPT-4** (the predecessor large multimodal model from March 2023), and **o3** (an advanced reasoning model released December 2024 that uses chain-of-thought reasoning to solve complex math, coding, and science problems). GPT-4o is the model that currently powers ChatGPT.",
+  "How is Dario Amodei connected to OpenAI?": "Dario Amodei has a direct historical connection to OpenAI — the graph shows he was **PREVIOUSLY_AT** OpenAI, where he served as VP of Research from 2016 to 2021. He left OpenAI in 2021 along with his sister Daniela Amodei and several colleagues to co-found **Anthropic**, where he now serves as CEO. This makes Anthropic a company deeply rooted in OpenAI alumni, and the two companies are now listed as direct competitors in the graph.",
+  "Which investors backed Anthropic?": "The knowledge graph shows two major investors who have backed Anthropic: **Google**, which invested $500M+ in 2023 (while also competing through Google DeepMind), and **Amazon**, which committed up to $4 billion in Anthropic in 2023 and integrated Claude into AWS Bedrock. This creates an interesting dynamic where Google is simultaneously a backer of Anthropic and a direct competitor through its own Gemini models.",
+  "What technology does Claude 3.5 Sonnet use?": "Claude 3.5 Sonnet uses two key technologies from the knowledge graph: the **Transformer** architecture (the foundational attention-based neural network from the 2017 Vaswani et al. paper that underlies all modern LLMs), and **Constitutional AI**, Anthropic's own alignment technique. Constitutional AI — developed by Anthropic — trains the model to be harmless using AI-generated feedback guided by a written 'constitution' of ethical principles, distinguishing it from the RLHF approach used by OpenAI.",
+  "How is Elon Musk linked to OpenAI and xAI?": "Elon Musk has a dual relationship in this knowledge graph. He is marked as **CO_FOUNDED_BY** OpenAI — he was a co-founder and early backer of OpenAI in 2015, though he departed the board in 2018 due to reported conflicts of interest with Tesla's AI work. Subsequently, in 2023, he **FOUNDED** xAI, his own competing AI company that develops the **Grok-2** model, integrated with his X (Twitter) platform. This makes Musk both an original OpenAI architect and now a direct competitor via xAI.",
+  "What did Arthur Mensch do before Mistral AI?": "According to the knowledge graph, Arthur Mensch was **PREVIOUSLY_AT** Google DeepMind, where he worked as an AI researcher on large language models before leaving to co-found **Mistral AI** in 2023. His experience at one of the world's leading AI research labs directly informed Mistral's technical approach — particularly their focus on efficiency, which resulted in models like Mistral 7B that outperform larger models from competing companies.",
+  "Which AI companies compete with OpenAI?": "The knowledge graph identifies three direct competitors of OpenAI via **COMPETES_WITH** relationships: **Anthropic** (the AI safety company founded by ex-OpenAI researchers Dario and Daniela Amodei), **Google DeepMind** (Google's unified AI lab, creator of the Gemini model family), and **xAI** (Elon Musk's company, the original OpenAI co-founder). Notably, Microsoft — OpenAI's $13B+ investor — is not listed as a competitor, as it deeply integrates OpenAI's models into its own products.",
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 3. D3 GRAPH
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+let svg, simLinks, simNodes, nodeEls, linkEls, zoomB, gContainer;
+
+function initGraph() {
+  const panel = document.getElementById('graphPanel');
+  const W = panel.clientWidth, H = panel.clientHeight;
+
+  svg = d3.select('#graph').attr('width', W).attr('height', H);
+
+  zoomB = d3.zoom().scaleExtent([0.25, 4]).on('zoom', e => gContainer.attr('transform', e.transform));
+  svg.call(zoomB).on('dblclick.zoom', null);
+
+  gContainer = svg.append('g');
+
+  // Arrow markers
+  const defs = svg.append('defs');
+  ['#1c2e4a', '#fbbf24'].forEach((color, i) => {
+    defs.append('marker')
+      .attr('id', `arr${i}`)
+      .attr('viewBox', '0 -4 8 8').attr('refX', 22).attr('refY', 0)
+      .attr('markerWidth', 5).attr('markerHeight', 5).attr('orient', 'auto')
+      .append('path').attr('d', 'M0,-4L8,0L0,4').attr('fill', color);
+  });
+
+  // Deep-copy edges for D3 (it mutates source/target to objects)
+  simLinks = KG_EDGES_RAW.map(([s, t, r]) => ({ source: s, target: t, relation: r }));
+  simNodes = KG_NODES.map(d => ({...d}));
+
+  // Links
+  linkEls = gContainer.append('g').selectAll('line')
+    .data(simLinks).enter().append('line')
+    .attr('class','link').attr('stroke','#1c2e4a')
+    .attr('stroke-width', 1.2).attr('marker-end', 'url(#arr0)');
+
+  // Nodes
+  const ng = gContainer.append('g').selectAll('.node')
+    .data(simNodes).enter().append('g')
+    .attr('class','node').attr('data-id', d => d.id)
+    .call(d3.drag()
+      .on('start', (e,d) => { if(!e.active) sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag',  (e,d) => { d.fx=e.x; d.fy=e.y; })
+      .on('end',   (e,d) => { if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; })
+    )
+    .on('mouseover', showTT).on('mouseout', hideTT);
+
+  ng.append('circle')
+    .attr('r', d => TYPE_RADIUS[d.type])
+    .attr('fill', d => TYPE_COLOR[d.type] + '1a')
+    .attr('stroke', d => TYPE_COLOR[d.type]);
+
+  ng.append('text')
+    .attr('dy', d => TYPE_RADIUS[d.type] + 13)
+    .text(d => d.id.length > 15 ? d.id.slice(0,13) + '…' : d.id);
+
+  nodeEls = ng;
+
+  const sim = d3.forceSimulation(simNodes)
+    .force('link', d3.forceLink(simLinks).id(d => d.id).distance(130).strength(0.4))
+    .force('charge', d3.forceManyBody().strength(-300))
+    .force('center', d3.forceCenter(W/2, H/2))
+    .force('collide', d3.forceCollide().radius(d => TYPE_RADIUS[d.type] + 38))
+    .alpha(1).alphaDecay(0.02)
+    .on('tick', () => {
+      linkEls.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y)
+             .attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+      nodeEls.attr('transform', d => `translate(${d.x},${d.y})`);
+    });
+}
+
+function showTT(event, d) {
+  const tt = document.getElementById('ntt');
+  document.getElementById('ntt-title').textContent = d.id;
+  const ttype = document.getElementById('ntt-type');
+  ttype.textContent = `${TYPE_EMOJI[d.type]} ${d.type.charAt(0).toUpperCase()+d.type.slice(1)}`;
+  ttype.style.color = TYPE_COLOR[d.type];
+  document.getElementById('ntt-desc').textContent = d.desc;
+  const rect = document.getElementById('graphPanel').getBoundingClientRect();
+  let x = event.clientX - rect.left + 14, y = event.clientY - rect.top - 10;
+  if (x + 240 > rect.width) x -= 250;
+  if (y + 110 > rect.height) y -= 90;
+  tt.style.left = x + 'px'; tt.style.top = y + 'px'; tt.style.display = 'block';
+}
+function hideTT() { document.getElementById('ntt').style.display = 'none'; }
+
+function highlightSubgraph(nodeIds) {
+  const idSet = new Set(nodeIds);
+  nodeEls.classed('hl', d => idSet.has(d.id)).classed('dim', d => !idSet.has(d.id));
+  nodeEls.select('circle').each(function(d) {
+    if (idSet.has(d.id)) {
+      d3.select(this).attr('stroke', TYPE_COLOR[d.type]).attr('stroke-width', 3.5)
+        .style('filter', `drop-shadow(0 0 8px ${TYPE_COLOR[d.type]}88)`);
+    } else {
+      d3.select(this).attr('stroke', TYPE_COLOR[d.type]).attr('stroke-width', 1.5)
+        .style('filter', 'none');
+    }
+  });
+  linkEls
+    .classed('hl', d => idSet.has(d.source.id||d.source) && idSet.has(d.target.id||d.target))
+    .classed('dim', d => !(idSet.has(d.source.id||d.source) && idSet.has(d.target.id||d.target)))
+    .attr('stroke', d => (idSet.has(d.source.id||d.source) && idSet.has(d.target.id||d.target)) ? '#fbbf24' : '#1c2e4a')
+    .attr('stroke-opacity', d => (idSet.has(d.source.id||d.source) && idSet.has(d.target.id||d.target)) ? 0.85 : 0.06)
+    .attr('marker-end', d => (idSet.has(d.source.id||d.source) && idSet.has(d.target.id||d.target)) ? 'url(#arr1)' : 'url(#arr0)');
+
+  const gi = document.getElementById('ginfo');
+  gi.style.display = 'block';
+  gi.textContent = `✨ Subgraph highlighted: ${nodeIds.length} nodes`;
+  document.getElementById('clearBtn').style.display = 'flex';
+}
+
+function resetHL() {
+  nodeEls.classed('hl',false).classed('dim',false);
+  nodeEls.select('circle').attr('stroke-width',2).style('filter','none');
+  linkEls.classed('hl',false).classed('dim',false)
+    .attr('stroke','#1c2e4a').attr('stroke-opacity',0.45).attr('marker-end','url(#arr0)');
+  document.getElementById('ginfo').style.display = 'none';
+  document.getElementById('clearBtn').style.display = 'none';
+  document.getElementById('cypherBox').style.display = 'none';
+}
+
+function zoomIn()   { svg.transition().duration(280).call(zoomB.scaleBy, 1.45); }
+function zoomOut()  { svg.transition().duration(280).call(zoomB.scaleBy, 0.7); }
+function resetZoom(){ svg.transition().duration(500).call(zoomB.transform, d3.zoomIdentity); }
+
+window.addEventListener('resize', () => {
+  const p = document.getElementById('graphPanel');
+  svg.attr('width', p.clientWidth).attr('height', p.clientHeight);
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 4. GRAPHRAG PIPELINE LOGIC
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const ALIASES = {
+  'gpt':['GPT-4o','GPT-4','o3'],
+  'chatgpt':['OpenAI','GPT-4o'],
+  'claude':['Claude 3.5 Sonnet','Claude 3 Opus','Anthropic'],
+  'gemini':['Gemini Ultra','Gemini 1.5 Pro','Google DeepMind'],
+  'grok':['Grok-2','xAI'],
+  'llama':['Llama 3','Meta AI'],
+  'deepmind':['Google DeepMind'],
+  'deep mind':['Google DeepMind'],
+  'mistral':['Mistral AI','Mistral 7B'],
+  'mixtral':['Mixtral 8x7B','Mistral AI'],
+  'cohere':['Cohere'],
+  'inflection':['Inflection AI'],
+  'rlhf':['RLHF'],
+  'constitutional':['Constitutional AI','Anthropic'],
+  'mixture of experts':['Mixture of Experts'],
+  'moe':['Mixture of Experts'],
+  'transformer':['Transformer'],
+  'microsoft':['Microsoft'],
+  'amazon':['Amazon'],
+  'aws':['Amazon'],
+  'sequoia':['Sequoia Capital'],
+  'sam altman':['Sam Altman'],
+  'altman':['Sam Altman'],
+  'greg':['Greg Brockman'],
+  'brockman':['Greg Brockman'],
+  'ilya':['Ilya Sutskever'],
+  'sutskever':['Ilya Sutskever'],
+  'dario':['Dario Amodei'],
+  'daniela':['Daniela Amodei'],
+  'amodei':['Dario Amodei','Daniela Amodei'],
+  'demis':['Demis Hassabis'],
+  'hassabis':['Demis Hassabis'],
+  'yann':['Yann LeCun'],
+  'lecun':['Yann LeCun'],
+  'elon':['Elon Musk'],
+  'musk':['Elon Musk'],
+  'mensch':['Arthur Mensch'],
+  'suleyman':['Mustafa Suleyman'],
+  'mustafa':['Mustafa Suleyman'],
+  'invest':['Microsoft','Google','Amazon','Sequoia Capital'],
+  'fund':['Microsoft','Google','Amazon','Sequoia Capital'],
+  'backer':['Microsoft','Google','Amazon','Sequoia Capital'],
+  'compet':['OpenAI','Anthropic','Google DeepMind','xAI'],
+  'rival':['OpenAI','Anthropic','Google DeepMind','xAI'],
+  'safety':['Anthropic','Constitutional AI'],
+  'open source':['Meta AI','Llama 3','Mistral AI'],
+  'open-source':['Meta AI','Llama 3','Mistral AI'],
+  'reasoning':['o3','Claude 3.5 Sonnet'],
+  'multimodal':['GPT-4o','Gemini Ultra'],
+  'nobel':['Demis Hassabis','Google DeepMind'],
+  'alphaFold':['Demis Hassabis','Google DeepMind'],
+  'y combinator':['Sam Altman'],
+  'ycombinator':['Sam Altman'],
+};
+
+function extractEntities(query) {
+  const q = query.toLowerCase();
+  const found = new Set();
+  // Direct name match
+  KG_NODES.forEach(n => { if (q.includes(n.id.toLowerCase())) found.add(n.id); });
+  // Alias match
+  Object.entries(ALIASES).forEach(([alias, targets]) => {
+    if (q.includes(alias)) targets.forEach(t => found.add(t));
+  });
+  // Fallback
+  if (found.size === 0) {
+    if (q.match(/model|llm|language/)) ['OpenAI','Anthropic','Google DeepMind'].forEach(x => found.add(x));
+    else if (q.match(/research|scientist|pioneer/)) ['Yann LeCun','Demis Hassabis','Ilya Sutskever'].forEach(x => found.add(x));
+    else { found.add('OpenAI'); found.add('Anthropic'); }
+  }
+  return [...found];
+}
+
+function traverseGraph(seedIds, maxHops = 2) {
+  const visited = new Set(seedIds);
+  let frontier = [...seedIds];
+  const relevantEdges = new Set();
+
+  for (let hop = 0; hop < maxHops; hop++) {
+    const next = [];
+    frontier.forEach(nid => {
+      KG_EDGES_RAW.forEach(([s, t, r], i) => {
+        if (s === nid || t === nid) {
+          relevantEdges.add(i);
+          const neighbor = s === nid ? t : s;
+          if (!visited.has(neighbor)) { visited.add(neighbor); next.push(neighbor); }
+        }
+      });
+    });
+    frontier = next;
+    if (visited.size > 28 && hop === 0) break; // cap subgraph size
+  }
+
+  return {
+    nodeIds: [...visited],
+    edges: [...relevantEdges].map(i => KG_EDGES_RAW[i]),
+    nodes: KG_NODES.filter(n => visited.has(n.id)),
+  };
+}
+
+function buildContext(subgraph, seedIds) {
+  let ctx = '=== KNOWLEDGE GRAPH CONTEXT (Neo4j-style) ===\n\n';
+  ctx += `Seed entities: ${seedIds.join(', ')}\n\n`;
+  ctx += '--- NODES ---\n';
+  subgraph.nodes.forEach(n => {
+    ctx += `[${n.type.toUpperCase()}] ${n.id}`;
+    if (n.extra) ctx += ` (${n.extra})`;
+    ctx += `\n  ${n.desc}\n`;
+  });
+  ctx += '\n--- RELATIONSHIPS ---\n';
+  subgraph.edges.forEach(([s,t,r]) => { ctx += `(${s})-[:${r}]->(${t})\n`; });
+  return ctx;
+}
+
+function buildCypher(seedIds, entities) {
+  // Generate a representative Cypher query
+  if (seedIds.length === 0) return '';
+  const main = seedIds[0];
+  const node = KG_NODES.find(n => n.id === main);
+  if (!node) return '';
+  const label = node.type.charAt(0).toUpperCase() + node.type.slice(1);
+  return `MATCH (n:${label} {name: "${main}"})\nMATCH (n)-[r]-(neighbor)\nWHERE r.type IN [\n  "FOUNDED_BY","DEVELOPS",\n  "INVESTED_BY","PREVIOUSLY_AT",\n  "COMPETES_WITH","USES"\n]\nRETURN n, r, neighbor\nLIMIT 50`;
+}
+
+// Calls the Vercel serverless proxy at /api/gemini (which holds the secret key)
+async function callGemini(context, question) {
+  const prompt = `You are a precise knowledge graph assistant. Answer using ONLY the information in the provided knowledge graph context. Be concise (2-5 sentences), accurate, and naturally cite entity names from the graph.
+
+${context}
+
+QUESTION: ${question}
+
+ANSWER (based strictly on the graph context):`;
+
+  const res = await fetch('/api/gemini', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.15, maxOutputTokens: 600, topP: 0.85 }
+    })
+  });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.error?.message || `HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  if (!data.candidates?.[0]?.content?.parts?.[0]?.text)
+    throw new Error('Empty response from Gemini API');
+  return data.candidates[0].content.parts[0].text;
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 5. PIPELINE UI HELPERS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function setDot(i, state) {
+  const d = document.getElementById(`pd${i}`);
+  if (d) d.className = 'pdot' + (state ? ' ' + state : '');
+}
+function resetPipeline() {
+  for (let i = 0; i < 5; i++) {
+    document.getElementById(`ps${i}`).className = 'pstep';
+    document.getElementById(`st${i}`).textContent = '';
+    setDot(i, '');
+  }
+}
+function stepActive(i, detail) {
+  document.getElementById(`ps${i}`).className = 'pstep active';
+  if (detail) document.getElementById(`sd${i}`).textContent = detail;
+  setDot(i, 'active');
+}
+function stepDone(i, detail, ms) {
+  document.getElementById(`ps${i}`).className = 'pstep done';
+  if (detail) document.getElementById(`sd${i}`).textContent = detail;
+  document.getElementById(`st${i}`).textContent = ms != null ? `${ms}ms` : '';
+  setDot(i, 'done');
+}
+function stepErr(i, detail) {
+  document.getElementById(`ps${i}`).className = 'pstep err';
+  if (detail) document.getElementById(`sd${i}`).textContent = detail;
+  setDot(i, 'err');
+}
+function togglePipeline() {
+  const body = document.getElementById('pipelineBody');
+  const btn  = document.getElementById('ptogbtn');
+  const hdr  = document.getElementById('pipelineHdr');
+  const isCollapsed = body.classList.toggle('collapsed');
+  btn.textContent = isCollapsed ? '▴' : '▾';
+  hdr.classList.toggle('pipeline-hdr-open', !isCollapsed);
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 6. RESPONSE DISPLAY HELPERS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function clearRA() {
+  document.getElementById('rarea').innerHTML = '';
+}
+function appendRA(html) {
+  const ra = document.getElementById('rarea');
+  const div = document.createElement('div');
+  div.className = 'fadein'; div.innerHTML = html;
+  ra.appendChild(div);
+  ra.scrollTop = ra.scrollHeight;
+}
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fmt(s) {
+  return esc(s)
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/\n/g, '<br>');
+}
+
+function showEntities(entities) {
+  const tags = entities.map(e => {
+    const n = KG_NODES.find(x => x.id === e);
+    const c = TYPE_COLOR[n?.type || 'company'];
+    const em = TYPE_EMOJI[n?.type || 'company'];
+    return `<span class="etag" style="background:${c}18;border-color:${c}40;color:${c}">${em} ${e}</span>`;
+  }).join('');
+  appendRA(`<div class="entity-card"><div class="elabel">🎯 Extracted Entities</div><div class="etags">${tags}</div></div>`);
+}
+
+function showContext(ctx) {
+  appendRA(`<div class="ctx-card">
+    <div class="ctx-header" onclick="this.nextElementSibling.classList.toggle('open');this.querySelector('.ctx-arrow').style.transform=this.nextElementSibling.classList.contains('open')?'rotate(180deg)':''">
+      <span>📊 Graph Context sent to LLM <span style="font-weight:400;color:var(--text-dim)">(${ctx.length} chars)</span></span>
+      <span class="ctx-arrow">▾</span>
+    </div>
+    <div class="ctx-body">${esc(ctx)}</div>
+  </div>`);
+}
+
+function showAnswer(text, isDemo) {
+  const badge = isDemo
+    ? `<span class="demo-badge">Demo</span>`
+    : `<span style="color:var(--text-dim);font-size:9px;font-weight:400">Gemini 2.0 Flash</span>`;
+  appendRA(`<div class="ans-card">
+    <div class="ans-header"><span>🤖 Answer ${badge}</span><span style="font-size:9px;color:var(--text-dim)">Graph-grounded</span></div>
+    <div class="ans-body">${fmt(text)}</div>
+  </div>`);
+  document.getElementById('rarea').scrollTop = 9999;
+}
+
+function showErr(msg) {
+  appendRA(`<div class="err-card">
+    <div class="err-title">⚠️ Error</div>
+    <div class="err-msg">${esc(msg)}</div>
+    <div class="err-hint">Common fixes: Check your API key is valid · Ensure Gemini API is enabled in Google AI Studio · Or click a sample query to use demo mode.</div>
+  </div>`);
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 7. MAIN QUERY HANDLER
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+let running = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function handleQuery() {
+  if (running) return;
+  const query = document.getElementById('qinput').value.trim();
+  if (!query) { document.getElementById('qinput').focus(); return; }
+
+  running = true;
+  const btn = document.getElementById('askbtn');
+  const abt = document.getElementById('abtext');
+  const aba = document.getElementById('abarrow');
+  btn.disabled = true; abt.innerHTML = '<span class="spin"></span>'; aba.style.display = 'none';
+
+  resetPipeline(); resetHL(); clearRA();
+
+  try {
+    // Auto-expand pipeline when query starts
+    {
+      const pb = document.getElementById('pipelineBody');
+      const phdr = document.getElementById('pipelineHdr');
+      const ptb  = document.getElementById('ptogbtn');
+      pb.classList.remove('collapsed');
+      ptb.textContent = '▾';
+      phdr.classList.add('pipeline-hdr-open');
+    }
+
+    // STEP 0: Entity Extraction
+    stepActive(0, 'Scanning query for named entities…');
+    await sleep(180);
+    const t0 = Date.now();
+    const entities = extractEntities(query);
+    const dur0 = Date.now() - t0;
+    stepDone(0, `Found: ${entities.slice(0,4).join(', ')}${entities.length>4?` +${entities.length-4} more`:''}`, dur0 + 180);
+    showEntities(entities);
+
+    // STEP 1: Graph Traversal
+    stepActive(1, 'Running BFS on knowledge graph…');
+    await sleep(250);
+    const t1 = Date.now();
+    const sg = traverseGraph(entities, 2);
+    const dur1 = Date.now() - t1;
+    stepDone(1, `Subgraph: ${sg.nodeIds.length} nodes · ${sg.edges.length} relationships`, dur1 + 250);
+    highlightSubgraph(sg.nodeIds);
+
+    // Show Cypher query
+    const cypher = buildCypher(entities, sg);
+    if (cypher) {
+      document.getElementById('cypherCode').textContent = cypher;
+      document.getElementById('cypherBox').style.display = 'block';
+    }
+
+    // STEP 2: Context Building
+    stepActive(2, 'Serializing subgraph → structured text…');
+    await sleep(150);
+    const t2 = Date.now();
+    const ctx = buildContext(sg, entities);
+    const dur2 = Date.now() - t2;
+    stepDone(2, `${ctx.length} chars · ${sg.nodes.length} entities · ${sg.edges.length} triples`, dur2 + 150);
+    showContext(ctx);
+
+    // STEP 3: LLM via /api/gemini serverless proxy
+    stepActive(3, 'Calling Gemini 2.0 Flash via /api/gemini…');
+    const t3 = Date.now();
+    const answer = await callGemini(ctx, query);
+    const dur3 = Date.now() - t3;
+    stepDone(3, `${answer.split(/\s+/).length} words generated in ${dur3}ms`, dur3);
+
+    // STEP 4: Done
+    stepActive(4, 'Response grounded in graph context');
+    await sleep(100);
+    stepDone(4, 'Answer ready ✓', null);
+    showAnswer(answer, false);
+
+  } catch(err) {
+    stepErr(3, `Error: ${err.message}`);
+    showErr(err.message);
+  } finally {
+    running = false;
+    btn.disabled = false;
+    abt.textContent = 'Ask';
+    aba.style.display = '';
+  }
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 8. INIT
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+document.addEventListener('DOMContentLoaded', () => {
+  // Sample chips
+  const sc = document.getElementById('schips');
+  SAMPLES.forEach(q => {
+    const chip = document.createElement('div');
+    chip.className = 'schip';
+    chip.textContent = q;
+    chip.onclick = () => { document.getElementById('qinput').value = q; };
+    sc.appendChild(chip);
+  });
+
+  // Enter to submit
+  document.getElementById('qinput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleQuery(); }
+  });
+
+  // Init graph
+  initGraph();
+});
+</script>
+</body>
+</html>
